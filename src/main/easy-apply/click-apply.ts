@@ -595,12 +595,26 @@ export async function easyApplyClickApplyButton(
       }
     }
 
+    if (!clickResult?.ok && !locatedSduiApplyUrl) {
+      const locate = await easyApplyBridgeCommand('LOCATE_EASY_APPLY_BUTTON', {}, 'click_apply', 'content_script_locate')
+      if (locate.ok) {
+        const locateData = (locate as { data?: unknown }).data
+        const locateDataObj = locateData && typeof locateData === 'object' ? locateData as Record<string, unknown> : undefined
+        if (locateDataObj?.sduiApplyUrl) locatedSduiApplyUrl = String(locateDataObj.sduiApplyUrl)
+        const click = await easyApplyBridgeCommand('CLICK_EASY_APPLY', {}, 'click_apply', 'content_script_click')
+        if (click.ok) clickResult = click
+      }
+    }
+
     if (!clickResult?.ok) {
       const check = await checkFormAlreadyOpen()
       if (!check.formOpen) {
         const detail = String(clickResult?.detail || '')
         applyTrace('easy_apply:click_apply_failed', { detail: detail.slice(0, 300), ...check })
-        return { earlyExit: { ok: false, phase: 'click_apply', detail: detail || 'Could not find Easy Apply button.' }, clickResult, sduiApplyUrl: undefined, cdpClickSucceeded }
+        const earlyClickData = (clickResult as { data?: unknown } | undefined)?.data
+        const earlyClickDataObj = earlyClickData && typeof earlyClickData === 'object' ? earlyClickData as Record<string, unknown> : undefined
+        const earlySduiUrl = earlyClickDataObj?.sduiApplyUrl ? String(earlyClickDataObj.sduiApplyUrl) : locatedSduiApplyUrl
+        return { earlyExit: { ok: false, phase: 'click_apply', detail: detail || "The Easy Apply form didn't open on this listing." }, clickResult, sduiApplyUrl: earlySduiUrl, cdpClickSucceeded }
       }
     }
     // Wait for modal to render
